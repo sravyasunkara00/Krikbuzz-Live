@@ -1,0 +1,28 @@
+import express from 'express';
+import { healthRouter } from './routes/health.js';
+import { matchRouter } from './routes/matches.js';
+import { teamRouter, playerRouter } from './routes/teams.js';
+import { authRouter, profileRouter } from './routes/auth.js';
+import { predictionRouter } from './routes/predictions.js';
+import { leaderboardRouter } from './routes/leaderboard.js';
+import { chatRouter } from './routes/chat.js';
+import { aiRouter } from './routes/ai.js';
+import { cors } from './middleware/cors.js';
+import { errorHandler, notFound } from './middleware/errors.js';
+
+export const app = express();
+app.disable('x-powered-by');
+app.use(cors);
+app.use(express.json());
+app.use('/api/auth', authRouter);
+app.use('/api/predictions', predictionRouter);
+app.use('/api/leaderboard', leaderboardRouter);
+app.use('/api/chat', chatRouter);
+app.use('/api/ai', aiRouter);
+app.use('/api/profile', profileRouter);
+app.use('/api/health', healthRouter);
+app.use('/api/matches', matchRouter);
+app.use('/api/teams', teamRouter);
+app.use('/api/players', playerRouter);
+app.use(notFound);
+app.use(errorHandler);

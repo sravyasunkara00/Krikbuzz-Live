@@ -1,0 +1,275 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RunBand {
+  ZERO_TO_FIVE
+  SIX_TO_TEN
+  ELEVEN_TO_FIFTEEN
+  SIXTEEN_PLUS
+}
+
+enum Format {
+  T20
+  ODI
+  TEST
+}
+
+enum Status {
+  LIVE
+  UPCOMING
+  COMPLETED
+}
+
+model Team {
+  id      Int           @id @default(autoincrement())
+  code    String        @unique
+  name    String        @unique
+  color   String
+  players Player[]
+  matches MatchTeam[]
+  innings Innings[]
+  wins    MatchResult[]
+}
+
+model Player {
+  id      Int            @id @default(autoincrement())
+  name    String
+  teamId  Int
+  team    Team           @relation(fields: [teamId], references: [id])
+  matches MatchPlayer[]
+  batting BattingScore[]
+  bowling BowlingScore[]
+
+  @@unique([teamId, name])
+}
+
+model Match {
+  id        String        @id
+  format    Format
+  status    Status
+  venue     String
+  startTime DateTime
+  note      String?
+  lastSequence Int         @default(0)
+  events    MatchEvent[]
+  predictions Prediction[]
+  toss      String?
+  officials String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  teams     MatchTeam[]
+  players   MatchPlayer[]
+  innings   Innings[]
+  result    MatchResult?
+  chatMessages ChatMessage[]
+
+  @@index([status, startTime])
+}
+
+model MatchTeam {
+  matchId String
+  teamId  Int
+  side    Int
+  match   Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team    Team   @relation(fields: [teamId], references: [id])
+
+  @@id([matchId, teamId])
+  @@unique([matchId, side])
+}
+
+model MatchPlayer {
+  matchId  String
+  playerId Int
+  position Int
+  role     String
+  captain  Boolean @default(false)
+  keeper   Boolean @default(false)
+  match    Match   @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player   Player  @relation(fields: [playerId], references: [id])
+
+  @@id([matchId, playerId])
+}
+
+model Innings {
+  id         Int            @id @default(autoincrement())
+  matchId    String
+  teamId     Int
+  number     Int
+  runs       Int
+  wickets    Int
+  balls      Int
+  byes       Int            @default(0)
+  legByes    Int            @default(0)
+  wides      Int            @default(0)
+  noBalls    Int            @default(0)
+  strikerId    Int?
+  nonStrikerId Int?
+  bowlerId     Int?
+  match      Match          @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team       Team           @relation(fields: [teamId], references: [id])
+  batting    BattingScore[]
+  bowling    BowlingScore[]
+  deliveries BallDelivery[]
+  fallOfWickets FallOfWicket[]
+
+  @@unique([matchId, number])
+}
+
+model BattingScore {
+  inningsId Int
+  playerId  Int
+  position  Int
+  dismissal String
+  runs      Int
+  balls     Int
+  fours     Int
+  sixes     Int
+  innings   Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  player    Player  @relation(fields: [playerId], references: [id])
+
+  @@id([inningsId, playerId])
+}
+
+model BowlingScore {
+  inningsId Int
+  playerId  Int
+  position  Int
+  balls     Int
+  maidens   Int
+  runs      Int
+  wickets   Int
+  innings   Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  player    Player  @relation(fields: [playerId], references: [id])
+
+  @@id([inningsId, playerId])
+}
+
+model BallDelivery {
+  id        Int     @id @default(autoincrement())
+  inningsId Int
+  sequence  Int
+  ball      String
+  runs      Int
+  type      String  @default("")
+  text      String
+  bowlerId  Int?
+  innings   Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  aiCommentary AiCommentary?
+
+  @@unique([inningsId, sequence])
+}
+
+model FallOfWicket {
+  inningsId Int
+  wicket    Int
+  score     Int
+  over      String
+  innings   Innings @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+
+  @@id([inningsId, wicket])
+}
+
+model MatchResult {
+  matchId  String @id
+  winnerId Int?
+  summary  String
+  match    Match  @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  winner   Team?  @relation(fields: [winnerId], references: [id])
+}
+
+model MatchEvent {
+  id        String   @id @default(uuid())
+  matchId   String
+  sequence  Int
+  type      String
+  payload   Json
+  requestId String?  @unique
+  createdAt DateTime @default(now())
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, sequence])
+}
+
+model User {
+  id           Int          @id @default(autoincrement())
+  username     String       @unique
+  passwordHash String
+  name         String?
+  email        String?      @unique
+  avatar       String?
+  sessions     Session[]
+  authTokens   AuthToken[]
+  createdAt    DateTime     @default(now())
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+}
+
+// Also the points ledger: totals are always summed from these rows.
+model Prediction {
+  id            Int       @id @default(autoincrement())
+  userId        Int
+  matchId       String
+  inningsNumber Int
+  over          Int
+  category      RunBand
+  actualRuns    Int?
+  points        Int?
+  evaluatedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  match         Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, matchId, inningsNumber, over])
+  @@index([matchId, inningsNumber, over])
+}
+
+model ChatMessage {
+  id        Int      @id @default(autoincrement())
+  matchId   String
+  userId    Int
+  clientId  String
+  message   String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([matchId, id])
+}
+
+model AiCommentary {
+  deliveryId Int          @id
+  matchId    String
+  text       String       @db.VarChar(400)
+  model      String
+  createdAt  DateTime     @default(now())
+  delivery   BallDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+
+  @@index([matchId, deliveryId])
+}
+
+model Session {
+  id        String   @id
+  userId    Int
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuthToken {
+  tokenHash String   @id
+  userId    Int
+  type      String
+  email     String?
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
