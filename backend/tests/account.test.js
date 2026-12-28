@@ -1,4 +1,4 @@
-// Run against the test database.
+﻿// Run against the test database.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { app } from '../src/app.js';
@@ -55,7 +55,7 @@ after(async () => {
   }
 });
 
-async function call(method, path, { cookie, body, csrf = true, origin } = {}) {
+async function call(method, path, { cookie, body, csrf = true, origin = 'http://localhost:5173' } = {}) {
   const res = await fetch(base + path, {
     method,
     headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }), ...(csrf && { 'X-CSRF': '1' }), ...(origin && { Origin: origin }) },
@@ -102,7 +102,7 @@ test('blocks forged cross-site changes and edits only your own profile', async (
   })).status, 403);
 
   assert.equal((await call('PATCH', '/profile', {
-    cookie, body,
+    cookie, body, origin: null,
   })).status, 403);
 
   const changed = await call('PATCH', '/profile', {
